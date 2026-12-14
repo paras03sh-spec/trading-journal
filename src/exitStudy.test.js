@@ -25,3 +25,10 @@ test('dimension labels', () => {
   expect(EXIT_DIMS.status[1](row({ status: 'missed' }))).toBe('Not taken (missed / skipped)');
   expect(EXIT_DIMS.setupSide[1](row({}))).toBe('BPB short');
 });
+
+test('new context dimensions', () => {
+  expect(EXIT_DIMS.tradeNo[1](row({ context: { trade_no_of_day: 3 } }))).toBe('3rd or later');
+  expect(EXIT_DIMS.model[1](row({ context: { day_type_at_entry: { Normal: 5, NormVar: 60, Trend: 20, Neutral: 5, NeutralX: 10 } } }))).toBe('most likely NormVar');
+  expect(EXIT_DIMS.model[1](row({}))).toBe('before 10:30 (no model)');
+  expect(EXIT_DIMS.dayBefore[1](row({ context: { day_R_before: -2 } }))).toBe('down on the day');
+});

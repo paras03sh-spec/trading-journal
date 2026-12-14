@@ -55,6 +55,15 @@ export const EXIT_DIMS = {
   }],
   firstLeg: ['First leg size', r => band(r.path?.first_leg_R, [2, 3], ['1-2R', '2-3R', '3R+'], 'no 1R leg')],
   dayType: ['Day type at close', r => r.context?.day_type_close || 'n/a'],
+  grade: ['Row grade', r => r.context?.grade || 'n/a'],
+  htf: ['Higher timeframe', r => r.context?.htf ? `${r.context.htf} HTF` : 'n/a'],
+  tryAtZone: ['Try at the zone', r => r.context?.try_at_zone ? `try ${r.context.try_at_zone}` : 'n/a'],
+  zoneTest: ['Zone test (ROT)', r => r.context?.zone_test ? `test ${r.context.zone_test}` : 'not ROT'],
+  tradeNo: ['Trade of the day', r => { const n = r.context?.trade_no_of_day; return n ? (n >= 3 ? '3rd or later' : n === 2 ? '2nd' : '1st') : 'n/a'; }],
+  dayBefore: ['Day R before entry', r => { const v = r.context?.day_R_before; return v === undefined ? 'n/a' : v < 0 ? 'down on the day' : v > 0 ? 'up on the day' : 'flat'; }],
+  relVol: ['Relative volume', r => band(r.context?.rel_volume, [0.8, 1.2], ['light (<0.8)', 'normal', 'heavy (>1.2)'])],
+  fourRLevel: ['4R on a level', r => r.context?.['4R_on_level'] === undefined ? 'n/a' : r.context['4R_on_level'] ? '4R on a level' : '4R in open space'],
+  model: ['Day-type model at entry', r => { const m = r.context?.day_type_at_entry; if (!m) return 'before 10:30 (no model)'; const top = ['Normal', 'NormVar', 'Trend', 'Neutral', 'NeutralX'].reduce((a, b) => (m[b] || 0) > (m[a] || 0) ? b : a); return `most likely ${top}`; }],
 };
 
 const median = xs => {
@@ -266,6 +275,9 @@ export function ExitStudy({ userId, C, isMobile, onJumpToDate }) {
                         <div>Overnight {r.context?.overnight_pct_above_prior_close}% above prior close ({r.context?.overnight_lopsided ? 'lopsided' : 'normal'}), trade {r.context?.trade_vs_overnight} it</div>
                         <div>ADR used {r.context?.rth_adr_used_pct}% (RTH ADR10 {r.context?.rth_adr10})</div>
                         {r.context?.net_drift && <div>AR drift: {r.context.net_drift}</div>}
+                        <div>Row {r.context?.row ?? '—'} · grade {r.context?.grade ?? '—'} · try {r.context?.try_at_zone ?? '—'}{r.context?.zone_test ? ` · zone test ${r.context.zone_test}` : ''} · HTF {r.context?.htf ?? '—'}</div>
+                        <div>Trade {r.context?.trade_no_of_day ?? '—'} of the day · day before it {r.context?.day_R_before ?? 0}R · rel. volume {r.context?.rel_volume ?? '—'}</div>
+                        {r.context?.day_type_at_entry && <div>Model at {r.context.day_type_at_entry.as_of}: {['Normal', 'NormVar', 'Trend', 'Neutral', 'NeutralX'].map(k => `${k} ${r.context.day_type_at_entry[k]}%`).join(' · ')}</div>}
                         {r.notes && <div style={{ color: C.textMut }}>{r.notes}</div>}
                       </div>
                       <div>
