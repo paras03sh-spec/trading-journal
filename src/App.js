@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { mergeDay, syncedAt, TradePlanBlock, DayDataPanel, PlanAnalytics } from './planData';
+import { ExitStudy } from './exitStudy';
 import { supabase, loadDay, saveDay, loadIndex, saveIndex, loadAllDays, getCurrentUser, signIn, signUp, signOut, loadSwingPositions, saveSwingPosition, deleteSwingPosition, loadFxRate } from './supabase';
 
 const POINT_VALUES = { ES: 50, NQ: 20, MES: 5, MNQ: 2 };
@@ -2631,6 +2632,7 @@ function AnalyticsTab({userId,isMobile,onJumpToDate,days,onRefreshDays}){
 
   const SECTIONS=[
     ['plan','Plan & Data'],
+    ['exits','Exit Study'],
     ['equity','Equity & Drawdown'],
     ['setup','Setup'],['trigger','Entry Trigger'],['attempt','Entry Attempt'],['confluence','Level Confluence'],
     ['stContext','Short-Term Context'],['htfContext','HTF Context'],['openingType','Opening Type'],['compositeBalanceExtreme','Balance Extreme'],['mExtremeDevBand','M Dev Band'],['wExtremeDevBand','W Dev Band'],['direction','Direction'],
@@ -2660,6 +2662,7 @@ function AnalyticsTab({userId,isMobile,onJumpToDate,days,onRefreshDays}){
         ))}
       </div>
 
+      {section==='exits'?<ExitStudy userId={userId} C={C} isMobile={isMobile} onJumpToDate={onJumpToDate}/>:(<>
       <FilterBar allTrades={allTrades} filters={filters} setFilters={setFilters} isMobile={isMobile}/>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16,flexWrap:'wrap',gap:8}}>
         <div style={{fontSize:11,color:C.textMut,display:'flex',alignItems:'center',gap:8}}>
@@ -3013,6 +3016,7 @@ function AnalyticsTab({userId,isMobile,onJumpToDate,days,onRefreshDays}){
             __onClick:()=>onJumpToDate&&onJumpToDate(t.date)}))} defaultSort="date" isMobile={isMobile}/>
         </ChartCard>
       )}
+      </>)}
       </>)}
     </div>
   );
