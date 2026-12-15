@@ -1,4 +1,4 @@
-import { groupStats, EXIT_DIMS } from './exitStudy';
+import { groupStats, EXIT_DIMS, exitKindStats } from './exitStudy';
 
 const row = (o) => ({ setup: 'BPB', direction: 'short', status: 'taken', context: {}, path: {}, counterfactual: {}, ...o });
 
@@ -24,4 +24,19 @@ test('dimension labels', () => {
   expect(EXIT_DIMS.nextZone[1](row({ next_zone: { dist_R: 5.6 } }))).toBe('over 4R');
   expect(EXIT_DIMS.status[1](row({ status: 'missed' }))).toBe('Not taken (missed / skipped)');
   expect(EXIT_DIMS.setupSide[1](row({}))).toBe('BPB short');
+});
+
+test('exitKindStats groups closed parts by reason, weighted by contracts, stops left out', () => {
+  const rows = [
+    { exits: { parts: [{ qty: 2, R: 2, kind: 'stress' }, { qty: 1, R: 4, kind: 'plan_target' }, { qty: 1, R: -1, kind: 'stop' }] }, counterfactual: { '3/4/6': 4, '4/6/8': 5 } },
+    { exits: { parts: [{ qty: 1, R: 3, kind: 'stress' }] }, counterfactual: { '3/4/6': 3, '4/6/8': 2 } },
+  ];
+  const s = exitKindStats(rows);
+  const st = s.find(k => k.kind === 'stress');
+  expect(st.parts).toBe(2);
+  expect(st.contracts).toBe(3);
+  expect(st.avgR).toBeCloseTo(7 / 3);
+  expect(st.plan346).toBeCloseTo(3.5);
+  expect(s.find(k => k.kind === 'stop')).toBeUndefined();
+  expect(EXIT_DIMS.deviation[1]({ deviations: [{ type: 'size' }] })).toBe('with a deviation');
 });

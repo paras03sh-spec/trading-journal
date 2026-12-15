@@ -18,6 +18,42 @@ export const EXIT_SETS = [
 
 const R_LEVELS = [1, 2, 3, 4, 6, 8];
 
+// Why each part was closed (exits.parts[].kind, set by the sync from what Paras said).
+export const EXIT_KINDS = {
+  plan_target: 'Target order (plan)',
+  structure_target: 'Target order moved to structure',
+  size_fix: 'Size correction',
+  stress: 'Stress / reversal',
+  doubt: 'Doubt (unsure it continues)',
+  time: 'Time (had to leave / late)',
+  stop: 'Stop',
+  unknown: 'Not recorded',
+};
+export const DEVIATION_TYPES = {
+  size: 'Size', breakeven: 'Stop to breakeven', stop_moved: 'Stop moved', manual_exit: 'Manual exit', entry: 'Entry', other: 'Other',
+};
+
+// Per exit kind: how many parts, their average R, and what the plan exits
+// made on the same trades (per contract), so "gave up vs plan" is visible.
+export function exitKindStats(rows) {
+  const by = {};
+  rows.forEach(r => (r.exits?.parts || []).forEach(x => {
+    const k = x.kind || 'unknown';
+    if (k === 'stop') return;
+    const g = (by[k] = by[k] || { kind: k, parts: 0, contracts: 0, sumR: 0, plan346: [], plan468: [] });
+    const q = Number(x.qty) || 1;
+    g.parts += 1; g.contracts += q; g.sumR += (Number(x.R) || 0) * q;
+    const a = cf(r, '3/4/6'), b = cf(r, '4/6/8');
+    if (a !== null) g.plan346.push(a);
+    if (b !== null) g.plan468.push(b);
+  }));
+  const avg = xs => xs.length ? xs.reduce((t, v) => t + v, 0) / xs.length : null;
+  return Object.values(by).map(g => ({
+    kind: g.kind, label: EXIT_KINDS[g.kind] || g.kind, parts: g.parts, contracts: g.contracts,
+    avgR: g.contracts ? g.sumR / g.contracts : null, plan346: avg(g.plan346), plan468: avg(g.plan468),
+  })).sort((p, q) => q.contracts - p.contracts);
+}
+
 function statusGroup(s) {
   if (s === 'live' || s === 'taken') return 'Taken';
   if (s === 'paper') return 'Paper';
@@ -54,6 +90,7 @@ export const EXIT_DIMS = {
     return m === undefined ? 'never reached 1R' : band(m, [11, 31], ['10 min or less', '11-30 min', 'over 30 min']);
   }],
   firstLeg: ['First leg size', r => band(r.path?.first_leg_R, [2, 3], ['1-2R', '2-3R', '3R+'], 'no 1R leg')],
+  deviation: ['Plan deviations', r => (r.deviations || []).length ? 'with a deviation' : 'by the plan'],
   dayType: ['Day type at close', r => r.context?.day_type_close || 'n/a'],
 };
 
@@ -131,6 +168,8 @@ export function ExitStudy({ userId, C, isMobile, onJumpToDate }) {
     return { k, label, n: have.length, tot, avg: have.length ? tot / have.length : null, win: have.filter(r => cf(r, k) > 0).length };
   });
 
+  const kindRows = exitKindStats(scored);
+
   const groups = {};
   scored.forEach(r => { const g = EXIT_DIMS[dim][1](r); (groups[g] = groups[g] || []).push(r); });
   const groupRows = Object.entries(groups).map(([g, rs]) => ({ g, ...groupStats(rs) })).sort((a, b) => b.n - a.n);
@@ -195,6 +234,25 @@ export function ExitStudy({ userId, C, isMobile, onJumpToDate }) {
           </div>
         </div>
 
+        {kindRows.length > 0 && <div style={card}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: C.text, marginBottom: 2 }}>Why parts were closed</div>
+          <div style={{ fontSize: 11, color: C.textMut, marginBottom: 10 }}>Each closed part (stops left out) by its reason. "Plan on those trades" = what 3/4/6 and 4/6/8 made per contract on the same trades, so you can see what each kind of exit gave up or saved.</div>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+              <thead><tr>{['Reason', 'Parts', 'Contracts', 'Avg R of the part', '3/4/6 on those trades', '4/6/8 on those trades'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
+              <tbody>{kindRows.map(k => (
+                <tr key={k.kind}>
+                  <td style={{ ...td, fontWeight: 600 }}>{k.label}</td>
+                  <td style={td}>{k.parts}</td>
+                  <td style={td}>{k.contracts}</td>
+                  <td style={{ ...td, color: rCol(k.avgR) }}>{fmtR(k.avgR)}</td>
+                  <td style={{ ...td, color: rCol(k.plan346) }}>{fmtR(k.plan346)}</td>
+                  <td style={{ ...td, color: rCol(k.plan468) }}>{fmtR(k.plan468)}</td>
+                </tr>))}</tbody>
+            </table>
+          </div>
+        </div>}
+
         <div style={card}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
             <div>
@@ -241,7 +299,7 @@ export function ExitStudy({ userId, C, isMobile, onJumpToDate }) {
                   <td style={td}>{r.entry_time}</td>
                   <td style={td}>{r.setup}</td>
                   <td style={{ ...td, color: r.direction === 'short' ? C.red : C.green }}>{r.direction}</td>
-                  <td style={td}>{r.status}</td>
+                  <td style={td}>{r.status}{(r.deviations || []).length > 0 && <span title={(r.deviations || []).map(d => d.detail || d.type).join('\n')} style={{ marginLeft: 6, fontSize: 9, color: C.yellow, border: `1px solid ${C.yellow}`, borderRadius: 8, padding: '0 5px' }}>{r.deviations.length} dev</span>}</td>
                   <td style={td}>{r.r_pts}</td>
                   <td style={td}>{typeof p.mfe_R === 'number' ? p.mfe_R.toFixed(2) + 'R' : '—'}</td>
                   <td style={td}>{m['1'] ?? '—'} / {m['4'] ?? '—'}</td>
@@ -279,7 +337,8 @@ export function ExitStudy({ userId, C, isMobile, onJumpToDate }) {
                       </div>
                       <div>
                         <div style={{ fontWeight: 700, marginBottom: 4 }}>Exits</div>
-                        {(r.exits?.parts || []).map((x, i) => <div key={i}>{x.qty} @ {x.price} · {x.R >= 0 ? '+' : ''}{x.R}R · {x.time} · {x.reason}{x.note ? ` (${x.note})` : ''}</div>)}
+                        {(r.exits?.parts || []).map((x, i) => <div key={i}>{x.qty} @ {x.price} · {x.R >= 0 ? '+' : ''}{x.R}R · {x.time} · <b>{EXIT_KINDS[x.kind] || x.reason}</b>{x.kind && x.reason ? ` · ${x.reason}` : ''}{x.note ? ` (${x.note})` : ''}</div>)}
+                        {(r.deviations || []).length > 0 && <div style={{ marginTop: 6, color: C.yellow }}>Deviations from the plan: {r.deviations.map(d => `${DEVIATION_TYPES[d.type] || d.type}${d.time ? ' ' + d.time : ''}${d.detail ? ' (' + d.detail + ')' : ''}`).join('; ')}</div>}
                         {!r.exits?.parts?.length && <div style={{ color: C.textMut }}>Not taken: exit plans scored only.</div>}
                         <div style={{ marginTop: 6 }}>{EXIT_SETS.filter(([k]) => k !== 'actual' && cf(r, k) !== null).map(([k, l]) => `${l} ${fmtR(cf(r, k))}`).join(' · ')}</div>
                         <textarea defaultValue={r.my_note || ''} placeholder="Your note: why you held or got out, how it felt" rows={3}
